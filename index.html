@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>McKinney Finances</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 0; padding: 32px 20px; color: #1f2937; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #e5e7eb; background: #111827; } }
+  .box { max-width: 420px; margin: 0 auto; text-align: center; }
+  button { font: inherit; padding: 10px 18px; margin-top: 14px; border-radius: 8px; border: 1px solid #9ca3af; background: transparent; color: inherit; }
+</style>
+</head>
+<body>
+<div class="box"><h2>McKinney Finances</h2><p id="msg">Loading…</p><button id="again" hidden>Try again</button></div>
+<script>
+// McKinney Finances, opened off Google (Dec 17 2026). script.google.com addresses fail on some Samsung phones even
+// signed out, so this plain page loads the same dashboard from the Budget web app with cookie-free requests.
+// The page holds no budget data and no address: the web app's id comes from the # part of the link (never sent to
+// GitHub) and is kept on this device. Every save still goes through the web app, and edits still need the PIN.
+(function () {
+  var KEY = 'mckinneyFinancesExec';
+  var m = /[#&]u=([A-Za-z0-9_-]{20,200})/.exec(location.hash);
+  var id = m ? m[1] : null;
+  try { if (id) localStorage.setItem(KEY, id); else id = localStorage.getItem(KEY); } catch (e) {}
+  var msg = document.getElementById('msg'), again = document.getElementById('again');
+  if (!id) { msg.textContent = 'Open this from the link Claude sent you. That link has the part this page needs.'; return; }
+  if (!m) { try { history.replaceState(null, '', location.pathname + location.search + '#u=' + id); } catch (e) {} }
+  var EXEC = 'https://script.google.com/macros/s/' + id + '/exec';
+
+  // Stands in for Apps Script's google.script.run: same chain (withSuccessHandler / withFailureHandler /
+  // withUserObject, then the server function), sent as {kind:'rpc', fn, args} with no cookies.
+  function shim(EXEC) {
+    function call(fn, args, ok, fail, user) {
+      fetch(EXEC, { method: 'POST', credentials: 'omit', redirect: 'follow', cache: 'no-store',
+                    body: JSON.stringify({ kind: 'rpc', fn: fn, args: args }) })
+        .then(function (r) { if (!r.ok) throw new Error('The budget script answered ' + r.status); return r.json(); })
+        .then(function (r) {
+          if (r && r.ok) { if (ok) ok(r.v, user); }
+          else { var e = new Error(r && r.error || 'Unknown problem'); if (fail) fail(e, user); else console.error(e); }
+        })
+        .catch(function (e) { e = e instanceof Error ? e : new Error(String(e)); if (fail) fail(e, user); else console.error(e); });
+    }
+    function runner(ok, fail, user) {
+      return new Proxy({}, { get: function (_, name) {
+        if (typeof name !== 'string' || name === 'then') return undefined;
+        if (name === 'withSuccessHandler') return function (h) { return runner(h, fail, user); };
+        if (name === 'withFailureHandler') return function (h) { return runner(ok, h, user); };
+        if (name === 'withUserObject') return function (o) { return runner(ok, fail, o); };
+        return function () { call(name, Array.prototype.slice.call(arguments), ok, fail, user); };
+      } });
+    }
+    window.google = { script: { run: runner(null, null, undefined),
+      host: { close: function () {}, setHeight: function () {}, setWidth: function () {}, editor: {} },
+      url: { getLocation: function (cb) { cb({ hash: '', parameter: {}, parameters: {} }); } } } };
+  }
+
+  function load() {
+    again.hidden = true; msg.textContent = 'Loading…';
+    fetch(EXEC, { method: 'POST', credentials: 'omit', redirect: 'follow', cache: 'no-store',
+                  body: JSON.stringify({ kind: 'rpc', fn: 'page', args: [] }) })
+      .then(function (r) { if (!r.ok) throw new Error('The budget script answered ' + r.status); return r.json(); })
+      .then(function (r) {
+        if (!r || !r.ok || typeof r.html !== 'string') throw new Error(r && r.error || 'The budget script sent no page');
+        var head = '<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+          '<title>McKinney Finances</title><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">' +
+          '<script>(' + shim.toString() + ')(' + JSON.stringify(EXEC) + ');<\/script>';
+        document.open(); document.write(head + r.html); document.close();
+      })
+      .catch(function (e) {
+        msg.textContent = 'Couldn’t reach the budget just now (' + (e && e.message || e) + '). Check your signal and try again.';
+        again.hidden = false;
+      });
+  }
+  again.addEventListener('click', load);
+  load();
+})();
+</script>
+</body>
+</html>
