@@ -3,9 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="mf-1">
 <title>McKinney Finances</title>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="ver.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 <style>
   body { font: 16px system-ui, sans-serif; margin: 0; padding: 32px 20px; color: #1f2937; background: #fff; }
   @media (prefers-color-scheme: dark) { body { color: #e5e7eb; background: #111827; } }
@@ -29,6 +33,7 @@
   if (!id) { msg.textContent = 'Open this from the link Claude sent you. That link has the part this page needs.'; return; }
   if (!m) { try { history.replaceState(null, '', location.pathname + location.search + '#u=' + id); } catch (e) {} }
   var EXEC = 'https://script.google.com/macros/s/' + id + '/exec';
+  var VER = (document.querySelector('meta[name=app-version]') || {}).content || '';
 
   // Stands in for Apps Script's google.script.run: same chain (withSuccessHandler / withFailureHandler /
   // withUserObject, then the server function), sent as {kind:'rpc', fn, args} with no cookies.
@@ -66,6 +71,7 @@
         if (!r || !r.ok || typeof r.html !== 'string') throw new Error(r && r.error || 'The budget script sent no page');
         var head = '<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
           '<title>McKinney Finances</title><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">' +
+          '<link rel="manifest" href="manifest.webmanifest"><meta name="app-version" content="' + VER + '"><script src="ver.js"><\/script>' +
           '<script>(' + shim.toString() + ')(' + JSON.stringify(EXEC) + ');<\/script>';
         document.open(); document.write(head + r.html); document.close();
       })
