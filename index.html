@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="mf-1">
+<meta name="app-version" content="mf-2">
 <title>McKinney Finances</title>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -62,10 +62,22 @@
       url: { getLocation: function (cb) { cb({ hash: '', parameter: {}, parameters: {} }); } } } };
   }
 
+  // The page runs what the web app sends, on the same web origin as the family's other apps: only the family's own budget
+  // address is allowed (its SHA-256 is pinned; the address itself is never in this code), so a crafted link runs nothing.
+  var PIN_HASH = '8b800d5492b0b31cbaf0e6b7db31a1643adc89ad85cd8d939d095c83ef85472d';
+  function mine() {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(EXEC)).then(function (buf) {
+      if (Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('') !== PIN_HASH) throw new Error('this link is not the family budget');
+    });
+  }
+
   function load() {
     again.hidden = true; msg.textContent = 'Loading…';
-    fetch(EXEC, { method: 'POST', credentials: 'omit', redirect: 'follow', cache: 'no-store',
-                  body: JSON.stringify({ kind: 'rpc', fn: 'page', args: [] }) })
+    mine().then(function () {
+      fetch(EXEC, { method: 'POST', credentials: 'omit', body: JSON.stringify({ kind: 'rpc', fn: 'logOpen', args: [{ who: 'finances', version: VER }] }) }).catch(function () {});
+      return fetch(EXEC, { method: 'POST', credentials: 'omit', redirect: 'follow', cache: 'no-store',
+                  body: JSON.stringify({ kind: 'rpc', fn: 'page', args: [] }) });
+    })
       .then(function (r) { if (!r.ok) throw new Error('The budget script answered ' + r.status); return r.json(); })
       .then(function (r) {
         if (!r || !r.ok || typeof r.html !== 'string') throw new Error(r && r.error || 'The budget script sent no page');

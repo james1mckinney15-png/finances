@@ -1,5 +1,5 @@
 // Bump VERSION on every release (the pre-commit hook does). Holds only the opener page, never budget data.
-const VERSION = 'mf-1';
+const VERSION = 'mf-2';
 const FILES = ['index.html', 'manifest.webmanifest', 'ver.js', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(['./'].concat(FILES).map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
